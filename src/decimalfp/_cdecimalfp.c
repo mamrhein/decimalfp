@@ -1665,6 +1665,184 @@ CLEAN_UP:
     return res;
 }
 
+static int
+py_ratio_from_number(PyObject *obj, PyObject **numerator,
+                     PyObject **denominator) {
+    PyObject *ratio = NULL;
+    PyObject *num = NULL;
+    PyObject *den = NULL;
+    PyObject *attr_num = NULL;
+    PyObject *attr_den = NULL;
+
+    if (Decimal_Check(obj)) {
+        ASSIGN_AND_CHECK_NULL(num,
+                              Decimal_numerator_get((DecimalObject *)obj,
+                                                    NULL));
+        ASSIGN_AND_CHECK_NULL(den,
+                              Decimal_denominator_get((DecimalObject *)obj,
+                                                      NULL));
+    }
+    else if (PyLong_Check(obj)) { // NOLINT(hicpp-signed-bitwise)
+        Py_INCREF(obj);
+        num = obj;
+        ASSIGN_AND_CHECK_NULL(den, PyLong_FromLong(1));
+    }
+    else if (PyObject_IsInstance(obj, Rational)) {
+        ASSIGN_AND_CHECK_NULL(attr_num,
+                              PyObject_GetAttrString(obj, "numerator"));
+        ASSIGN_AND_CHECK_NULL(attr_den,
+                              PyObject_GetAttrString(obj, "denominator"));
+        ASSIGN_AND_CHECK_NULL(num, PyNumber_Long(attr_num));
+        ASSIGN_AND_CHECK_NULL(den, PyNumber_Long(attr_den));
+    }
+    else if (PyObject_HasAttrString((PyObject *)Py_TYPE(obj),
+                                    "as_integer_ratio") ||
+             PyObject_IsInstance(obj, StdLibDecimal)) {
+        ASSIGN_AND_CHECK_NULL(ratio,
+                              PyObject_CallMethod(obj, "as_integer_ratio",
+                                                  NULL));
+        ASSIGN_AND_CHECK_NULL(num, PySequence_GetItem(ratio, 0));
+        ASSIGN_AND_CHECK_NULL(den, PySequence_GetItem(ratio, 1));
+    }
+    else {
+        PyErr_Format(PyExc_TypeError, "Can't divide by a '%S': %R.",
+                     Py_TYPE(obj), obj);
+        goto ERROR;
+    }
+    *numerator = num;
+    *denominator = den;
+    Py_XDECREF(ratio);
+    Py_XDECREF(attr_num);
+    Py_XDECREF(attr_den);
+    return 0;
+
+ERROR:
+    {
+        PyObject *err = PyErr_Occurred();
+        if (err == PyExc_ValueError || err == PyExc_OverflowError ||
+            err == PyExc_AttributeError) {
+            PyErr_Clear();
+            PyErr_Format(PyExc_ValueError, "Unsupported operand: %R.", obj);
+        }
+    }
+    Py_XDECREF(ratio);
+    Py_XDECREF(attr_num);
+    Py_XDECREF(attr_den);
+    Py_XDECREF(num);
+    Py_XDECREF(den);
+    return -1;
+}
+
+static PyObject *
+Decimal_div(DecimalObject *self, PyObject *args, PyObject *kwds) {
+    static char *kw_names[] = {"other", "precision", "rounding", NULL};
+    PyObject *other = NULL;
+    PyObject *precision = NULL;
+    PyObject *rounding = Py_None;
+    PyObject *pylong_prec = NULL;
+    PyObject *self_num = NULL;
+    PyObject *self_den = NULL;
+    PyObject *other_num = NULL;
+    PyObject *other_den = NULL;
+    PyObject *quot_num = NULL;
+    PyObject *quot_den = NULL;
+    fpdec_t tmp_self = FPDEC_ZERO;
+    fpdec_t tmp_other = FPDEC_ZERO;
+    fpdec_t *fp_other;
+    error_t rc;
+    long prec;
+
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "OO|O", kw_names, &other,
+                                     &precision, &rounding))
+        return NULL;
+
+    DECIMAL_ALLOC_RESULT(Py_TYPE(self));
+
+    if (PyLong_Check(precision)) { // NOLINT(hicpp-signed-bitwise)
+        Py_INCREF(precision);
+        pylong_prec = precision;
+    }
+    else if (PyObject_IsInstance(precision, Integral))
+        ASSIGN_AND_CHECK_NULL(pylong_prec, PyNumber_Long(precision));
+    else {
+        PyErr_SetString(PyExc_TypeError,
+                        "Precision must be of type 'Integral'.");
+        goto ERROR;
+    }
+    prec = PyLong_AsLong(pylong_prec);
+    if (PyErr_Occurred())
+        goto ERROR;
+    if (prec < 0) {
+        PyErr_SetString(PyExc_ValueError, "Precision must be >= 0.");
+        goto ERROR;
+    }
+    if (prec > FPDEC_MAX_DEC_PREC) {
+        PyErr_SetString(PyExc_ValueError, "Precision limit exceeded.");
+        goto ERROR;
+    }
+
+    DEF_N_CONV_RND_MODE(rounding);
+
+    fp_other = fpdec_from_number(&tmp_other, other);
+    if (fp_other != NULL) {
+        rc = fpdec_div(&res->fpdec, &self->fpdec, fp_other, (int)prec, rnd);
+        CHECK_FPDEC_ERROR(rc);
+        if (FPDEC_DEC_PREC(&res->fpdec) != (fpdec_dec_prec_t)prec) {
+            rc = fpdec_adjust(&res->fpdec, (int32_t)prec, rnd);
+            CHECK_FPDEC_ERROR(rc);
+        }
+        goto CLEAN_UP;
+    }
+    if (PyErr_Occurred())
+        goto ERROR;
+    if (!(PyObject_IsInstance(other, Number) ||
+          PyObject_IsInstance(other, StdLibDecimal))) {
+        PyErr_Format(PyExc_TypeError, "Can't divide by a '%S': %R.",
+                     Py_TYPE(other), other);
+        goto ERROR;
+    }
+
+    // other is numeric, but not exactly representable as Decimal
+    fpdec_reset_to_zero(&tmp_other, 0);
+    if (py_ratio_from_number((PyObject *)self, &self_num, &self_den) != 0)
+        goto ERROR;
+    if (py_ratio_from_number(other, &other_num, &other_den) != 0)
+        goto ERROR;
+    if (PyObject_RichCompareBool(other_num, PyZERO, Py_EQ) == 1) {
+        PyErr_SetString(PyExc_ZeroDivisionError, "Division by zero.");
+        goto ERROR;
+    }
+    ASSIGN_AND_CHECK_NULL(quot_num, PyNumber_Multiply(self_num, other_den));
+    ASSIGN_AND_CHECK_NULL(quot_den, PyNumber_Multiply(self_den, other_num));
+    rc = fpdec_from_pylong(&tmp_self, quot_num);
+    CHECK_FPDEC_ERROR(rc);
+    rc = fpdec_from_pylong(&tmp_other, quot_den);
+    CHECK_FPDEC_ERROR(rc);
+    rc = fpdec_div(&res->fpdec, &tmp_self, &tmp_other, (int)prec, rnd);
+    CHECK_FPDEC_ERROR(rc);
+    if (FPDEC_DEC_PREC(&res->fpdec) != (fpdec_dec_prec_t)prec) {
+        rc = fpdec_adjust(&res->fpdec, (int32_t)prec, rnd);
+        CHECK_FPDEC_ERROR(rc);
+    }
+    goto CLEAN_UP;
+
+ERROR:
+    assert(PyErr_Occurred());
+    Py_CLEAR(res);
+
+CLEAN_UP:
+    fpdec_reset_to_zero(&tmp_self, 0);
+    fpdec_reset_to_zero(&tmp_other, 0);
+    Py_XDECREF(pylong_prec);
+    Py_XDECREF(self_num);
+    Py_XDECREF(self_den);
+    Py_XDECREF(other_num);
+    Py_XDECREF(other_den);
+    Py_XDECREF(quot_num);
+    Py_XDECREF(quot_den);
+    return (PyObject *)res;
+}
+
 static PyObject *
 Decimal_as_tuple(DecimalObject *self, PyObject *args UNUSED) {
     fpdec_t *fpdec = &self->fpdec;
@@ -1869,6 +2047,10 @@ static PyMethodDef Decimal_methods[] = {
      (PyCFunction)(void *)(PyCFunctionWithKeywords)Decimal_quantize,
      METH_VARARGS | METH_KEYWORDS, // NOLINT(hicpp-signed-bitwise)
      Decimal_quantize_doc},
+    {"div",
+     (PyCFunction)(void *)(PyCFunctionWithKeywords)Decimal_div,
+     METH_VARARGS | METH_KEYWORDS, // NOLINT(hicpp-signed-bitwise)
+     Decimal_div_doc},
     {"as_tuple",
      (PyCFunction)Decimal_as_tuple,
      METH_NOARGS,
