@@ -535,6 +535,43 @@ class Decimal(Rational):
         mult = _floordiv_rounded(self._value * den, 10**self._precision * num, rounding)
         return Decimal(mult) * quant
 
+    def div(
+        self,
+        other: SupportsAsIntegerRatio,
+        precision: Optional[Integer] = None,
+        rounding: Optional[ROUNDING] = None,
+    ) -> Rational:
+        """Return quotient of `self` divided by `other`.
+
+        Args:
+            other: divisor; must be a :class:`Decimal` or a number
+                convertable to a `Rational` (i.e. must support
+                `as_integer_ratio`)
+            precision (numbers.Integral): number of fractional digits of the
+                result (default: None)
+            rounding (ROUNDING): rounding mode (default: None)
+
+        Returns:
+            :class:`Decimal` instance with the given `precision` if
+                `precision` is given, otherwise the exact quotient as
+                :class:`Decimal` or :class:`Fraction`
+
+        If no `precision` is given, the result is equal to `self / other`.
+        If `precision` is given, the result is adjusted to exactly `precision`
+        fractional digits, rounded using the given `rounding` mode (or the
+        current default rounding mode if no `rounding` mode is given).
+
+        Raises:
+            TypeError: `other` is not a number or does not support
+                `as_integer_ratio`
+            TypeError: `precision` is not of type `numbers.Integral`
+            ValueError: `precision` is < 0 or > `MAX_DEC_PRECISION`
+            ValueError: `other` is not convertable to a `Rational`
+            ZeroDivisionError: `other` is zero
+
+        """
+        return _div_rounded(self, other, precision, rounding)
+
     def as_tuple(self) -> Tuple[int, int, int]:
         """Return a tuple (sign, coeff, exp) equivalent to `self`.
 
@@ -1530,6 +1567,66 @@ def _div(num: int, den: int, min_prec: int) -> Union[Decimal, Fraction]:
         return dec
     else:
         return Fraction(num, den)
+
+
+def _div_rounded(
+    dividend: Any,
+    divisor: Any,
+    precision: Optional[Integer] = None,
+    rounding: Optional[ROUNDING] = None,
+) -> Rational:
+    # Helper for Decimal.div, shared by the Python and C implementation.
+    if precision is None:
+        return dividend / divisor
+    if not isinstance(precision, Integral):
+        raise TypeError("Precision must be of type 'numbers.Integral'.")
+    prec = int(precision)
+    if prec < 0:
+        raise ValueError("Precision must be >= 0.")
+    if prec > MAX_DEC_PRECISION:
+        raise ValueError("Precision limit exceeded.")
+
+    dec_cls = type(dividend)
+
+    def _ratio(x: Any) -> Tuple[int, int]:
+        if isinstance(x, Decimal):
+            return x._value, 10**x._precision
+        if isinstance(x, dec_cls):
+            # Decimal instance of the C implementation: use its literal
+            # representation to get the exact rational value.
+            frac = Fraction(str(x))
+            return frac.numerator, frac.denominator
+        if isinstance(x, Rational):  # includes int
+            return int(x.numerator), int(x.denominator)
+        if isinstance(x, SupportsAsIntegerRatio):
+            try:
+                num, den = x.as_integer_ratio()
+            except (ValueError, OverflowError):
+                raise ValueError("Unsupported operand: %s" % repr(x))
+            return int(num), int(den)
+        raise TypeError("Unsupported operand type: %s" % type(x).__name__)
+
+    snum, sden = _ratio(dividend)
+    onum, oden = _ratio(divisor)
+    if onum == 0:
+        raise ZeroDivisionError("division by zero")
+    num = snum * oden
+    den = sden * onum
+    if den < 0:
+        num, den = -num, -den
+    scaled = _floordiv_rounded(num * 10**prec, den, rounding)
+    if type(dividend) is Decimal:
+        res: Decimal = object.__new__(Decimal)
+        res._value = scaled
+        res._precision = prec
+        return res
+    sign = "-" if scaled < 0 else ""
+    if prec:
+        digits = str(abs(scaled)).rjust(prec + 1, "0")
+        literal = f"{sign}{digits[:-prec]}.{digits[-prec:]}"
+    else:
+        literal = sign + str(abs(scaled))
+    return type(dividend)(literal)
 
 
 # get / set default rounding mode

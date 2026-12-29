@@ -158,6 +158,16 @@ denominator.precision), but may be greater, if needed.
     >>> Decimal('5.2003') / Decimal('2.5')
     Decimal('2.08012')
 
+To limit the precision of the result, the method :meth:`div` can be used. It
+takes the number of fractional digits and an optional rounding mode:
+
+    >>> Decimal('5.2000').div(Decimal('2.5'), 4)
+    Decimal('2.08', 4)
+    >>> Decimal('1').div(3, 5)
+    Decimal('0.33333')
+    >>> Decimal('1').div(3, 5, ROUNDING.ROUND_UP)
+    Decimal('0.33334')
+
 In operations with other numerical types the precision of the result is at
 least equal to the precision of the involved :class:`Decimal` instance, but
 may be greater, if neccessary. If the needed precision exceeds the limit of

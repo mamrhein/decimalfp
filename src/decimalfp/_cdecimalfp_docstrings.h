@@ -175,6 +175,33 @@ PyDoc_STRVAR(
 );
 
 PyDoc_STRVAR(
+    Decimal_div_doc,
+    "Return quotient of `self` divided by `other`.\n\n"
+    "Args:\n"
+    "    other: divisor; must be a :class:`Decimal` or a number\n"
+    "        convertable to a `Rational` (i.e. must support\n"
+    "        `as_integer_ratio`)\n"
+    "    precision (numbers.Integral): number of fractional digits of the\n"
+    "        result (default: None)\n"
+    "    rounding (ROUNDING): rounding mode (default: None)\n\n"
+    "Returns:\n"
+    "    :class:`Decimal` instance with the given `precision` if\n"
+    "        `precision` is given, otherwise the exact quotient as\n"
+    "        :class:`Decimal` or :class:`Fraction`\n\n"
+    "If no `precision` is given, the result is equal to `self / other`.\n"
+    "If `precision` is given, the result is adjusted to exactly `precision`\n"
+    "fractional digits, rounded using the given `rounding` mode (or the\n"
+    "current default rounding mode if no `rounding` mode is given).\n\n"
+    "Raises:\n"
+    "    TypeError: `other` is not a number or does not support\n"
+    "        `as_integer_ratio`\n"
+    "    TypeError: `precision` is not of type `numbers.Integral`\n"
+    "    ValueError: `precision` is < 0 or > `MAX_DEC_PRECISION`\n"
+    "    ValueError: `other` is not convertable to a `Rational`\n"
+    "    ZeroDivisionError: `other` is zero\n\n"
+);
+
+PyDoc_STRVAR(
     Decimal_as_tuple_doc,
     "Return a tuple (sign, coeff, exp) equivalent to `self`.\n\n"
     "self == sign * coeff * 10 ** exp.\n\n"

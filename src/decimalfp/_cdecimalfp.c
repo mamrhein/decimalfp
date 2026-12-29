@@ -1666,6 +1666,33 @@ CLEAN_UP:
 }
 
 static PyObject *
+Decimal_div(DecimalObject *self, PyObject *args, PyObject *kwds) {
+    static char *kw_names[] = {"other", "precision", "rounding", NULL};
+    PyObject *other;
+    PyObject *precision = Py_None;
+    PyObject *rounding = Py_None;
+    PyObject *mod = NULL;
+    PyObject *func = NULL;
+    PyObject *res = NULL;
+
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O|OO", kw_names,
+                                     &other, &precision, &rounding))
+        return NULL;
+
+    mod = PyImport_ImportModule("decimalfp._pydecimalfp");
+    if (mod == NULL)
+        return NULL;
+    func = PyObject_GetAttrString(mod, "_div_rounded");
+    Py_DECREF(mod);
+    if (func == NULL)
+        return NULL;
+    res = PyObject_CallFunctionObjArgs(func, self, other, precision,
+                                       rounding, NULL);
+    Py_DECREF(func);
+    return res;
+}
+
+static PyObject *
 Decimal_as_tuple(DecimalObject *self, PyObject *args UNUSED) {
     fpdec_t *fpdec = &self->fpdec;
     PyObject *sign = NULL;
@@ -1869,6 +1896,10 @@ static PyMethodDef Decimal_methods[] = {
      (PyCFunction)(void *)(PyCFunctionWithKeywords)Decimal_quantize,
      METH_VARARGS | METH_KEYWORDS, // NOLINT(hicpp-signed-bitwise)
      Decimal_quantize_doc},
+    {"div",
+     (PyCFunction)(void *)(PyCFunctionWithKeywords)Decimal_div,
+     METH_VARARGS | METH_KEYWORDS, // NOLINT(hicpp-signed-bitwise)
+     Decimal_div_doc},
     {"as_tuple",
      (PyCFunction)Decimal_as_tuple,
      METH_NOARGS,
