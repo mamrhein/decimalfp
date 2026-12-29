@@ -3,7 +3,7 @@ name = "decimalfp"
 description = "Decimal numbers with fixed-point arithmetic"
 readme.file = "README.md"
 readme.content-type = "text/markdown"
-requires-python = ">= 3.11"
+requires-python = ">= 3.12"
 authors = [
   { name = "Michael Amrhein", email = "michael@adrhinum.de" },
 ]
