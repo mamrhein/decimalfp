@@ -1868,6 +1868,31 @@ CLEAN_UP:
 }
 
 static PyObject *
+Decimal_fma(DecimalObject *self, PyObject *args, PyObject *kwds) {
+    static char *kw_names[] = {"other", "third", NULL};
+    PyObject *other;
+    PyObject *third;
+    PyObject *prod = NULL;
+    PyObject *res = NULL;
+
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "OO", kw_names,
+                                     &other, &third))
+        return NULL;
+
+    ASSIGN_AND_CHECK_NULL(prod, PyNumber_Multiply((PyObject *)self, other));
+    ASSIGN_AND_CHECK_NULL(res, PyNumber_Add(prod, third));
+    goto CLEAN_UP;
+
+ERROR:
+    assert(PyErr_Occurred());
+    Py_CLEAR(res);
+
+CLEAN_UP:
+    Py_XDECREF(prod);
+    return res;
+}
+
+static PyObject *
 Decimal_as_tuple(DecimalObject *self, PyObject *args UNUSED) {
     fpdec_t *fpdec = &self->fpdec;
     PyObject *sign = NULL;
@@ -2075,6 +2100,10 @@ static PyMethodDef Decimal_methods[] = {
      (PyCFunction)(void *)(PyCFunctionWithKeywords)Decimal_div,
      METH_VARARGS | METH_KEYWORDS, // NOLINT(hicpp-signed-bitwise)
      Decimal_div_doc},
+    {"fma",
+     (PyCFunction)(void *)(PyCFunctionWithKeywords)Decimal_fma,
+     METH_VARARGS | METH_KEYWORDS, // NOLINT(hicpp-signed-bitwise)
+     Decimal_fma_doc},
     {"as_tuple",
      (PyCFunction)Decimal_as_tuple,
      METH_NOARGS,

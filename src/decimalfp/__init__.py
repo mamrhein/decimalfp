@@ -169,6 +169,15 @@ fractional digits, an instance of `fractions.Fraction` is returned.
     >>> Decimal('3') * Fraction(1, 7)
     Fraction(3, 7)
 
+Fused multiply-add
+------------------
+
+The method :meth:`fma` computes `self * other + third` with no rounding of
+the intermediate product:
+
+    >>> Decimal('1.5').fma(Decimal('2.5'), Decimal('0.15'))
+    Decimal('3.9', 2)
+
 Rounding
 --------
 

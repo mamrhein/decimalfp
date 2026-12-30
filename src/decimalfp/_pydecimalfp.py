@@ -600,6 +600,32 @@ class Decimal(Rational):
         result._precision = prec
         return result
 
+    def fma(
+        self, other: SupportsAsIntegerRatio, third: SupportsAsIntegerRatio
+    ) -> Rational:
+        """Return fused multiply-add of `self`, `other` and `third`.
+
+        Computes `self * other + third` with no rounding of the intermediate
+        product.
+
+        Args:
+            other: multiplier; must be a :class:`Decimal` or a number
+                convertable to a `Rational`
+            third: addend; must be a :class:`Decimal` or a number
+                convertable to a `Rational`
+
+        Returns:
+            :class:`Decimal` or :class:`Fraction` equal to
+            `self * other + third`
+
+        Raises:
+            TypeError: `other` or `third` is not a number or does not support
+                `as_integer_ratio`.
+            ValueError: `other` or `third` is not convertable to a `Rational`.
+
+        """
+        return self * other + third
+
     def as_tuple(self) -> tuple[int, int, int]:
         """Return a tuple (sign, coeff, exp) equivalent to `self`.
 
