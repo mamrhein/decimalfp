@@ -535,6 +535,27 @@ class Decimal(Rational):
         mult = _floordiv_rounded(self._value * den, 10**self._precision * num, rounding)
         return Decimal(mult) * quant
 
+    def fma(
+        self, other: SupportsAsIntegerRatio, third: SupportsAsIntegerRatio
+    ) -> Rational:
+        """Return fused multiply-add of `self`, `other` and `third`.
+
+        Computes `self * other + third` with no rounding of the intermediate
+        product.
+
+        Args:
+            other: multiplicand; must be a :class:`Decimal` or a number
+                convertable to a `Rational`
+            third: addend; must be a :class:`Decimal` or a number
+                convertable to a `Rational`
+
+        Returns:
+            :class:`Decimal` or :class:`Fraction` equal to
+            `self * other + third`
+
+        """
+        return self * other + third
+
     def as_tuple(self) -> Tuple[int, int, int]:
         """Return a tuple (sign, coeff, exp) equivalent to `self`.
 

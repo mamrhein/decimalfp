@@ -175,6 +175,21 @@ PyDoc_STRVAR(
 );
 
 PyDoc_STRVAR(
+    Decimal_fma_doc,
+    "Return fused multiply-add of `self`, `other` and `third`.\n\n"
+    "Args:\n"
+    "    other: multiplicand; must be a :class:`Decimal` or a number\n"
+    "        convertable to a `Rational`\n"
+    "    third: addend; must be a :class:`Decimal` or a number\n"
+    "        convertable to a `Rational`\n\n"
+    "Returns:\n"
+    "    :class:`Decimal` or :class:`Fraction` equal to\n"
+    "        `self * other + third`\n\n"
+    "Computes `self * other + third` with no rounding of the intermediate\n"
+    "product.\n\n"
+);
+
+PyDoc_STRVAR(
     Decimal_as_tuple_doc,
     "Return a tuple (sign, coeff, exp) equivalent to `self`.\n\n"
     "self == sign * coeff * 10 ** exp.\n\n"
