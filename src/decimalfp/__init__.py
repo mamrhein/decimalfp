@@ -247,8 +247,6 @@ returns a :class:`Decimal` rounded to a given number of fractional digits.
 
 """
 
-__version__ = 0, 13, 0
-
 # Under PyPy the C implementation is slower than the Python
 # implementation, so we force to import the latter.
 # In addition, the import of the Python implementation can be forced by
@@ -264,6 +262,9 @@ _force_python_impl = os.getenv("DECIMALFP_FORCE_PYTHON_IMPL")
 del os
 
 from fractions import Fraction
+from importlib.metadata import version
+
+__version__ = version("decimalfp")
 
 # patch Fraction, so that issubclass(Fraction, SupportsAsIntergerRatio) is True
 if not hasattr(Fraction, "as_integer_ratio"):
