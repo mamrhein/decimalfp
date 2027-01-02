@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Name:        test_div
 # Purpose:     Test driver for package 'decimalfp' (precision division)

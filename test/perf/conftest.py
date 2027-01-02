@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Name:        conftest
 # Purpose:     Shared pytest fixtures (for performance tests)
@@ -23,7 +22,6 @@ from collections import namedtuple
 from importlib import import_module
 
 # third-party imports
-
 import pytest
 
 

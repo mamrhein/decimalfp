@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Name:        _pydecimalfp
 # Purpose:     Decimal fixed-point arithmetic (Python implementation)
@@ -21,8 +20,8 @@ from __future__ import annotations
 
 import locale
 import operator
-import sys
 from abc import abstractmethod
+from collections.abc import Callable, Generator, Sequence
 from decimal import Decimal as _StdLibDecimal
 from fractions import Fraction
 from functools import reduce
@@ -30,21 +29,13 @@ from math import ceil, floor, gcd, log10
 from numbers import Complex, Integral, Rational, Real
 from typing import (
     Any,
-    Callable,
-    Generator,
-    Optional,
-    Sequence,
+    Protocol,
+    Self,
     SupportsFloat,
     SupportsInt,
-    Tuple,
-    Union,
     overload,
+    runtime_checkable,
 )
-
-if sys.version_info >= (3, 8):
-    from typing import Protocol, runtime_checkable
-else:
-    from typing_extensions import Protocol, runtime_checkable
 
 from .rounding import ROUNDING
 
@@ -53,7 +44,7 @@ __name__ = "decimalfp"  # for pickling
 MAX_DEC_PRECISION = 65535
 
 # parse functions
-import re  # noqa: I100, I202, E402
+import re
 
 # parse for a Decimal
 # [+|-]<int>[.<frac>][<e|E>[+|-]<exp>] or
@@ -96,13 +87,13 @@ class SupportsAsIntegerRatio(Protocol):
     """Number which is convertable to a ratio of integers."""
 
     @abstractmethod
-    def as_integer_ratio(self) -> Tuple[int, int]:
+    def as_integer_ratio(self) -> tuple[int, int]:
         """Return integer ratio equal to `self`."""
 
 
-SupportsIntOrFloat = Union[SupportsInt, SupportsFloat]
-DecValueT = Union[SupportsAsIntegerRatio, SupportsInt, SupportsFloat, str, None]
-Integer = Union[int, Integral]
+SupportsIntOrFloat = SupportsInt | SupportsFloat
+DecValueT = SupportsAsIntegerRatio | SupportsInt | SupportsFloat | str | None
+Integer = int | Integral
 
 
 class Decimal(Rational):
@@ -146,12 +137,11 @@ class Decimal(Rational):
     """
 
     __slots__ = (
-        "_value",
-        "_precision",
-        # used for caching values only:
+        "_denominator",
         "_hash",
         "_numerator",
-        "_denominator",
+        "_precision",
+        "_value",
     )
 
     _value: int
@@ -161,8 +151,8 @@ class Decimal(Rational):
     _denominator: int
 
     def __new__(
-        cls, value: DecValueT = None, precision: Optional[Integer] = None
-    ) -> Decimal:
+        cls, value: DecValueT = None, precision: Integer | None = None
+    ) -> Self:
         """Create and return new `Decimal` instance."""
         self: Decimal = object.__new__(cls)
 
@@ -200,7 +190,7 @@ class Decimal(Rational):
         if isinstance(value, str):
             parsed = _parse_dec_string(value)
             if parsed is None:
-                raise ValueError("Can't convert %s to Decimal." % repr(value))
+                raise ValueError(f"Can't convert {value!r} to Decimal.")
             sign_n_digits = parsed.group("sign") or ""
             s_exp = parsed.group("exp")
             if s_exp:
@@ -269,7 +259,7 @@ class Decimal(Rational):
                 self._precision = prec
                 return self
             else:
-                raise ValueError("Can't convert %s to Decimal." % repr(value))
+                raise ValueError(f"Can't convert {value!r} to Decimal.")
 
         # Real (incl. Rational)
         if isinstance(value, Real):
@@ -281,12 +271,12 @@ class Decimal(Rational):
                     # noinspection PyUnresolvedReferences
                     num, den = value.as_integer_ratio()  # type: ignore
                 except (ValueError, OverflowError, AttributeError):
-                    raise ValueError("Can't convert %s to Decimal." % repr(value))
+                    raise ValueError(f"Can't convert {value!r} to Decimal.")
             if precision is None:
                 v, p, rem = _approx_rational(num, den)
                 if rem:
                     raise ValueError(
-                        "Can't convert %s exactly to Decimal." % repr(value)
+                        f"Can't convert {value!r} exactly to Decimal."
                     )
                 if p > MAX_DEC_PRECISION:
                     raise ValueError("Precision limit exceeded.")
@@ -311,11 +301,11 @@ class Decimal(Rational):
             return Decimal(ev, precision)
 
         # unable to create Decimal
-        raise TypeError("Can't convert %s to Decimal." % repr(value))
+        raise TypeError(f"Can't convert {value!r} to Decimal.")
 
     # to be compatible to fractions.Fraction
     @classmethod
-    def from_float(cls, f: Union[float, int]) -> Decimal:
+    def from_float(cls, f: float) -> Decimal:
         """Convert a finite float (or int) to a :class:`Decimal`.
 
         Args:
@@ -333,13 +323,13 @@ class Decimal(Rational):
 
         """
         if not isinstance(f, (float, int)):
-            raise TypeError("%s is not a float." % repr(f))
+            raise TypeError(f"{f!r} is not a float.")
         # noinspection PyArgumentList
         return cls(f)
 
     # to be compatible to fractions.Fraction
     @classmethod
-    def from_decimal(cls, d: Union[Decimal, int, _StdLibDecimal]) -> Decimal:
+    def from_decimal(cls, d: Decimal | int | _StdLibDecimal) -> Decimal:
         """Convert a finite decimal number to a :class:`Decimal`.
 
         Args:
@@ -354,7 +344,7 @@ class Decimal(Rational):
 
         """
         if not isinstance(d, (Decimal, int, _StdLibDecimal)):
-            raise TypeError("%s is not a Decimal." % repr(d))
+            raise TypeError(f"{d!r} is not a Decimal.")
         # noinspection PyArgumentList
         return cls(d)
 
@@ -381,7 +371,7 @@ class Decimal(Rational):
 
         """
         if not isinstance(r, Real):
-            raise TypeError("%s is not a Real." % repr(r))
+            raise TypeError(f"{r!r} is not a Real.")
         try:
             # noinspection PyArgumentList
             return cls(r)
@@ -458,7 +448,7 @@ class Decimal(Rational):
         return 0
 
     def adjusted(
-        self, precision: Optional[int] = None, rounding: Optional[ROUNDING] = None
+        self, precision: int | None = None, rounding: ROUNDING | None = None
     ) -> Decimal:
         """Return adjusted copy of `self`.
 
@@ -498,7 +488,7 @@ class Decimal(Rational):
         return adj
 
     def quantize(
-        self, quant: SupportsAsIntegerRatio, rounding: Optional[ROUNDING] = None
+        self, quant: SupportsAsIntegerRatio, rounding: ROUNDING | None = None
     ) -> Rational:
         """Return integer multiple of `quant` closest to `self`.
 
@@ -528,10 +518,10 @@ class Decimal(Rational):
                 num, den = quant.as_integer_ratio()
             except AttributeError:
                 raise TypeError(
-                    "Can't quantize to a '%s': %s." % (quant.__class__.__name__, quant)
+                    f"Can't quantize to a '{quant.__class__.__name__}': {quant}."
                 ) from None
             except (OverflowError, ValueError):
-                raise ValueError("Can't quantize to '%r'." % quant) from None
+                raise ValueError(f"Can't quantize to '{quant!r}'.") from None
         mult = _floordiv_rounded(self._value * den, 10**self._precision * num, rounding)
         return Decimal(mult) * quant
 
@@ -539,7 +529,7 @@ class Decimal(Rational):
         self,
         other: SupportsAsIntegerRatio,
         precision: Integer,
-        rounding: Optional[ROUNDING] = None,
+        rounding: ROUNDING | None = None,
     ) -> Decimal:
         """Return `self` divided by `other`, rounded to `precision`.
 
@@ -589,15 +579,14 @@ class Decimal(Rational):
             try:
                 onum, oden = other.as_integer_ratio()
             except (ValueError, OverflowError):
-                raise ValueError("Unsupported operand: %s" % repr(other))
+                raise ValueError(f"Unsupported operand: {other!r}")
             if not isinstance(onum, int) or not isinstance(oden, int):
                 raise TypeError(
                     "as_integer_ratio() must return a pair of integers."
                 )
         else:
             raise TypeError(
-                "Can't divide by a '%s': %s."
-                % (other.__class__.__name__, other)
+                f"Can't divide by a '{other.__class__.__name__}': {other}."
             )
 
         if onum == 0:
@@ -611,7 +600,7 @@ class Decimal(Rational):
         result._precision = prec
         return result
 
-    def as_tuple(self) -> Tuple[int, int, int]:
+    def as_tuple(self) -> tuple[int, int, int]:
         """Return a tuple (sign, coeff, exp) equivalent to `self`.
 
         self == sign * coeff * 10 ** exp.
@@ -648,7 +637,7 @@ class Decimal(Rational):
         """
         return Fraction(self._value, 10**self._precision)
 
-    def as_integer_ratio(self) -> Tuple[int, int]:
+    def as_integer_ratio(self) -> tuple[int, int]:
         """Return a pair of integers whose ratio is equal to `self`.
 
         Returns the pair of numerator and denominator with the smallest
@@ -669,7 +658,7 @@ class Decimal(Rational):
 
     # string representation
     def __repr__(self) -> str:
-        """repr(self)"""  # noqa: D400
+        """repr(self)"""
         sv = self._value
         sp = self._precision
         rv, rp = _vp_normalize(sv, sp)
@@ -678,31 +667,31 @@ class Decimal(Rational):
         else:
             s = str(abs(rv))
             n = len(s)
+            sign = "-" if rv < 0 else ""
             if n > rp:
-                s = "'%s%s.%s'" % ((rv < 0) * "-", s[0:-rp], s[-rp:])
+                s = f"'{sign}{s[:-rp]}.{s[-rp:]}'"
             else:
-                s = "'%s0.%s%s'" % ((rv < 0) * "-", (rp - n) * "0", s)
+                s = f"'{sign}0.{(rp - n) * '0'}{s}'"
         if sp == rp:
-            return "Decimal(%s)" % s
+            return f"Decimal({s})"
         else:
-            return "Decimal(%s, %s)" % (s, sp)
+            return f"Decimal({s}, {sp})"
 
     def __str__(self) -> str:
-        """str(self)"""  # noqa: D400
+        """str(self)"""
         sp = self._precision
         if sp == 0:
-            return "%i" % self._value
+            return f"{self._value}"
         else:
             s, v = self._value < 0, abs(self._value)
             lit = f"{v}"
             if len(lit) > sp:
                 return f"{s * '-'}{lit[:-sp]}.{lit[-sp:]}"
             else:
-                # here an f-string would be slower because of nested width
-                return "%s0.%0*i" % (s * "-", sp, v)
+                return f"{s * '-'}0.{str(v).zfill(sp)}"
 
     def __bytes__(self) -> bytes:
-        """bytes(self)"""  # noqa: D400
+        """bytes(self)"""
         sp = self._precision
         if sp == 0:
             return b"%i" % self._value
@@ -757,7 +746,7 @@ class Decimal(Rational):
         else:
             sign = fmt_sign
             n_to_fill -= 1
-        raw_digits = format(v, ">0%i" % (fmt_precision + 1))
+        raw_digits = format(v, f">0{fmt_precision + 1}")
         if fmt_precision:
             decimal_point: str = fmt_decimal_point
             raw_digits, frac_part = (
@@ -779,7 +768,7 @@ class Decimal(Rational):
             )
             raw = sign + int_part + decimal_point + frac_part + percent_sign
             if n_to_fill > len(int_part):
-                fmt = "%s%s%i" % (fmt_fill, fmt_align, fmt_min_width)
+                fmt = f"{fmt_fill}{fmt_align}{fmt_min_width}"
                 return format(raw, fmt)
             else:
                 return raw
@@ -834,38 +823,37 @@ class Decimal(Rational):
             ov = num * 10**sp
             return cmp(sv, ov)
 
-        if isinstance(other, Complex):
-            if cmp in (operator.eq, operator.ne):
-                if other.imag == 0:
-                    return self._compare(other.real, cmp)
-                else:
-                    return False if cmp is operator.eq else True
+        if isinstance(other, Complex) and cmp in (operator.eq, operator.ne):
+            if other.imag == 0:
+                return self._compare(other.real, cmp)
+            else:
+                return cmp is not operator.eq
 
         # don't know how to compare
         return NotImplemented
 
-    def __eq__(self, other: Any) -> bool:
-        """self == other"""  # noqa: D400, D403
+    def __eq__(self, other: object) -> bool:
+        """self == other"""
         return self._compare(other, operator.eq)
 
     def __lt__(self, other: Any) -> bool:
-        """self < other"""  # noqa: D400, D403
+        """self < other"""
         return self._compare(other, operator.lt)
 
     def __le__(self, other: Any) -> bool:
-        """self <= other"""  # noqa: D400, D403
+        """self <= other"""
         return self._compare(other, operator.le)
 
     def __gt__(self, other: Any) -> bool:
-        """self > other"""  # noqa: D400, D403
+        """self > other"""
         return self._compare(other, operator.gt)
 
     def __ge__(self, other: Any) -> bool:
-        """self >= other"""  # noqa: D400, D403
+        """self >= other"""
         return self._compare(other, operator.ge)
 
     def __hash__(self) -> int:
-        """hash(self)"""  # noqa: D400
+        """hash(self)"""
         try:
             return self._hash
         except AttributeError:
@@ -877,34 +865,34 @@ class Decimal(Rational):
 
     # return 0 or 1 for truth-value testing
     def __bool__(self) -> bool:
-        """bool(self)"""  # noqa: D400
+        """bool(self)"""
         return self._value != 0
 
     # return integer portion as int
     def __int__(self) -> int:
-        """math.trunc(self)"""  # noqa: D400
+        """math.trunc(self)"""
         return _vp_to_int(self._value, self._precision)
 
     __trunc__ = __int__
 
     # convert to float (may loose precision!)
     def __float__(self) -> float:
-        """float(self)"""  # noqa: D400
+        """float(self)"""
         return self._value / 10**self._precision
 
     def __pos__(self) -> Decimal:
-        """+self"""  # noqa: D400
+        """+self"""
         return self
 
     def __neg__(self) -> Decimal:
-        """-self"""  # noqa: D400
+        """-self"""
         result: Decimal = object.__new__(Decimal)
         result._value = -self._value
         result._precision = self._precision
         return result
 
     def __abs__(self) -> Decimal:
-        """abs(self)"""  # noqa: D400
+        """abs(self)"""
         result: Decimal = object.__new__(Decimal)
         result._value = abs(self._value)
         result._precision = self._precision
@@ -920,7 +908,7 @@ class Decimal(Rational):
     def __add__(self, other: SupportsAsIntegerRatio) -> Rational: ...
 
     def __add__(self, other: SupportsAsIntegerRatio) -> Rational:
-        """self + other"""  # noqa: D400, D403
+        """self + other"""
         if isinstance(other, Decimal):
             p = self._precision - other._precision
             if p == 0:
@@ -944,7 +932,7 @@ class Decimal(Rational):
             try:
                 onum, oden = other.as_integer_ratio()
             except (ValueError, OverflowError):
-                raise ValueError("Unsupported operand: %s" % repr(other))
+                raise ValueError(f"Unsupported operand: {other!r}")
         elif isinstance(other, _StdLibDecimal):
             return self + Decimal(other)
         else:
@@ -964,7 +952,7 @@ class Decimal(Rational):
     def __radd__(self, other: SupportsAsIntegerRatio) -> Rational: ...
 
     def __radd__(self, other: SupportsAsIntegerRatio) -> Rational:
-        """other + self"""  # noqa: D400, D403
+        """other + self"""
         return self + other
 
     @overload
@@ -977,7 +965,7 @@ class Decimal(Rational):
     def __sub__(self, other: SupportsAsIntegerRatio) -> Rational: ...
 
     def __sub__(self, other: SupportsAsIntegerRatio) -> Rational:
-        """self - other"""  # noqa: D400, D403
+        """self - other"""
         if isinstance(other, Decimal):
             p = self._precision - other._precision
             if p == 0:
@@ -1001,7 +989,7 @@ class Decimal(Rational):
             try:
                 onum, oden = other.as_integer_ratio()
             except (ValueError, OverflowError):
-                raise ValueError("Unsupported operand: %s" % repr(other))
+                raise ValueError(f"Unsupported operand: {other!r}")
         elif isinstance(other, _StdLibDecimal):
             return self - Decimal(other)
         else:
@@ -1021,7 +1009,7 @@ class Decimal(Rational):
     def __rsub__(self, other: SupportsAsIntegerRatio) -> Rational: ...
 
     def __rsub__(self, other: SupportsAsIntegerRatio) -> Rational:
-        """other - self"""  # noqa: D400, D403
+        """other - self"""
         return -self + other
 
     @overload
@@ -1034,7 +1022,7 @@ class Decimal(Rational):
     def __mul__(self, other: SupportsAsIntegerRatio) -> Rational: ...
 
     def __mul__(self, other: SupportsAsIntegerRatio) -> Rational:
-        """self * other"""  # noqa: D400, D403
+        """self * other"""
         if isinstance(other, Decimal):
             result = Decimal(self)
             result._value *= other._value
@@ -1052,7 +1040,7 @@ class Decimal(Rational):
             try:
                 onum, oden = other.as_integer_ratio()
             except (ValueError, OverflowError):
-                raise ValueError("Unsupported operand: %s" % repr(other))
+                raise ValueError(f"Unsupported operand: {other!r}")
         elif isinstance(other, _StdLibDecimal):
             return self * Decimal(other)
         else:
@@ -1075,7 +1063,7 @@ class Decimal(Rational):
         return self * other
 
     def __truediv__(self, other: SupportsAsIntegerRatio) -> Rational:
-        """self / other"""  # noqa: D400, D403
+        """self / other"""
         if isinstance(other, Decimal):
             if other._value == 0:
                 raise ZeroDivisionError("division by zero")
@@ -1099,7 +1087,7 @@ class Decimal(Rational):
             try:
                 onum, oden = other.as_integer_ratio()
             except (ValueError, OverflowError):
-                raise ValueError("Unsupported operand: %s" % repr(other))
+                raise ValueError(f"Unsupported operand: {other!r}")
         elif isinstance(other, _StdLibDecimal):
             return self / Decimal(other)
         else:
@@ -1114,14 +1102,14 @@ class Decimal(Rational):
         return _div(num, den, min_prec)
 
     def __rtruediv__(self, other: SupportsAsIntegerRatio) -> Rational:
-        """other / self"""  # noqa: D400, D403
+        """other / self"""
         if isinstance(other, Rational):
             onum, oden = (int(other.numerator), int(other.denominator))
         elif isinstance(other, SupportsAsIntegerRatio):
             try:
                 onum, oden = other.as_integer_ratio()
             except (ValueError, OverflowError):
-                raise ValueError("Unsupported operand: %s" % repr(other))
+                raise ValueError(f"Unsupported operand: {other!r}")
         elif isinstance(other, _StdLibDecimal):
             return Decimal(other) / self
         else:
@@ -1135,8 +1123,8 @@ class Decimal(Rational):
         # return num / den as Decimal or as Fraction
         return _div(num, den, min_prec)
 
-    def __divmod__(self, other: SupportsAsIntegerRatio) -> Tuple[int, Rational]:
-        """self // other, self % other"""  # noqa: D400, D403
+    def __divmod__(self, other: SupportsAsIntegerRatio) -> tuple[int, Rational]:
+        """self // other, self % other"""
         # noinspection DuplicatedCode
         if isinstance(other, Decimal):
             sp, op = self._precision, other._precision
@@ -1164,8 +1152,8 @@ class Decimal(Rational):
         else:
             return self // other, self % other
 
-    def __rdivmod__(self, other: SupportsAsIntegerRatio) -> Tuple[int, Rational]:
-        """other // self, other % self"""  # noqa: D400, D403
+    def __rdivmod__(self, other: SupportsAsIntegerRatio) -> tuple[int, Rational]:
+        """other // self, other % self"""
         # noinspection DuplicatedCode
         if isinstance(other, int):
             sp = self._precision
@@ -1181,7 +1169,7 @@ class Decimal(Rational):
             return other // self, other % self
 
     def __floordiv__(self, other: SupportsAsIntegerRatio) -> int:
-        """self // other"""  # noqa: D400, D403
+        """self // other"""
         if isinstance(other, Decimal):
             sp, op = self._precision, other._precision
             if sp >= op:
@@ -1201,7 +1189,7 @@ class Decimal(Rational):
             return floor(self / other)
 
     def __rfloordiv__(self, other: SupportsAsIntegerRatio) -> int:
-        """other // self"""  # noqa: D400, D403
+        """other // self"""
         if isinstance(other, int):
             sv = self._value
             ov: int = other * 10**self._precision
@@ -1212,7 +1200,7 @@ class Decimal(Rational):
             return floor(other / self)
 
     def __mod__(self, other: SupportsAsIntegerRatio) -> Rational:
-        """self % other"""  # noqa: D400, D403
+        """self % other"""
         # noinspection DuplicatedCode
         if isinstance(other, Decimal):
             sp, op = self._precision, other._precision
@@ -1239,7 +1227,7 @@ class Decimal(Rational):
             return self - other * Decimal(self // other)  # type: ignore
 
     def __rmod__(self, other: SupportsAsIntegerRatio) -> Rational:
-        """other % self"""  # noqa: D400, D403
+        """other % self"""
         if isinstance(other, int):
             sp = self._precision
             r = Decimal(precision=sp)
@@ -1263,7 +1251,7 @@ class Decimal(Rational):
             try:
                 exp = int(other)
             except (ValueError, OverflowError):
-                raise ValueError("Unsupported operand: %s" % repr(other)) from None
+                raise ValueError(f"Unsupported operand: {other!r}") from None
             else:
                 if exp == other:
                     if exp >= 0:
@@ -1293,14 +1281,14 @@ class Decimal(Rational):
         return other ** float(self)
 
     def __floor__(self) -> int:
-        """math.floor(self)"""  # noqa: D400
+        """math.floor(self)"""
         n: int
         d: int
         n, d = self._value, 10**self._precision
         return n // d
 
     def __ceil__(self) -> int:
-        """math.ceil(self)"""  # noqa: D400
+        """math.ceil(self)"""
         n: int
         d: int
         n, d = self._value, 10**self._precision
@@ -1312,7 +1300,7 @@ class Decimal(Rational):
     @overload
     def __round__(self, ndigits: int) -> Decimal: ...
 
-    def __round__(self, ndigits: Optional[int] = None) -> Union[int, Decimal]:
+    def __round__(self, ndigits: int | None = None) -> int | Decimal:
         """round(self [, n_digits])
 
         Round `self` to a given precision in decimal digits (default 0).
@@ -1344,7 +1332,7 @@ _dflt_format_params = {
 }
 
 
-def _get_format_params(format_spec: str) -> Tuple[Any, ...]:
+def _get_format_params(format_spec: str) -> tuple[Any, ...]:
     m = _parse_format_spec(format_spec)
     if m is None:
         raise ValueError("Invalid format specifier: " + format_spec)
@@ -1379,7 +1367,7 @@ def _get_format_params(format_spec: str) -> Tuple[Any, ...]:
         fmt_decimal_point = _dflt_format_params["decimal_point"]
     precision = m.group("precision")
     if precision:
-        fmt_precision: Optional[int] = int(precision)
+        fmt_precision: int | None = int(precision)
     else:
         fmt_precision = None
     return (
@@ -1399,8 +1387,8 @@ def _pad_digits(
     digits: str,
     min_width: int,
     fill: str,
-    sep: Optional[str] = None,
-    grouping: Optional[Sequence[int]] = None,
+    sep: str | None = None,
+    grouping: Sequence[int] | None = None,
 ) -> str:
     n_digits = len(digits)
     if sep and grouping:
@@ -1423,7 +1411,7 @@ def _pad_digits(
         return (min_width - n_digits) * fill + digits
 
 
-def _iter_grouping(grouping: Sequence[int]) -> Generator[int, None, None]:
+def _iter_grouping(grouping: Sequence[int]) -> Generator[int]:
     # From Python docs: 'grouping' is a sequence of numbers specifying which
     # relative positions the 'thousands_sep' is expected. If the sequence is
     # terminated with CHAR_MAX, no further grouping is performed. If the
@@ -1444,7 +1432,7 @@ def _iter_grouping(grouping: Sequence[int]) -> Generator[int, None, None]:
 
 
 def _vp_adjust_to_prec(
-    v: int, p: int, to_prec: int, rounding: Optional[ROUNDING] = None
+    v: int, p: int, to_prec: int, rounding: ROUNDING | None = None
 ) -> int:
     # Return internal tuple (v, p) adjusted to precision `to_prec` using given
     # rounding mode (or default mode if none is given).
@@ -1467,7 +1455,7 @@ def _vp_adjust_to_prec(
         return _floordiv_rounded(v, 10**-dp, rounding) * sh
 
 
-def _vp_normalize(v: int, p: int) -> Tuple[int, int]:
+def _vp_normalize(v: int, p: int) -> tuple[int, int]:
     # Reduce v, p to the smallest precision >= 0 without loosing value.
     # I. e. return rv, rp so that rv // 10 ** rp == v // 10 ** p and
     # (rv % 10 != 0 or rp == 0)
@@ -1479,7 +1467,7 @@ def _vp_normalize(v: int, p: int) -> Tuple[int, int]:
     return v, p
 
 
-def _floordiv_rounded(x: int, y: int, rounding: Optional[ROUNDING] = None) -> int:
+def _floordiv_rounded(x: int, y: int, rounding: ROUNDING | None = None) -> int:
     # Return x // y, rounded using given rounding mode (or default mode
     # if none is given)
     quot, rem = divmod(x, y)
@@ -1573,7 +1561,7 @@ def _vp_to_int(v: int, p: int) -> int:
         return v * sh  # pragma: no cover
 
 
-def _approx_rational(num: int, den: int, min_prec: int = 0) -> Tuple[int, int, int]:
+def _approx_rational(num: int, den: int, min_prec: int = 0) -> tuple[int, int, int]:
     # Approximate num / den as internal Decimal representation.
     # Returns v, p, r, so that
     # v * 10 ** -p + r == num / den
@@ -1594,7 +1582,7 @@ def _approx_rational(num: int, den: int, min_prec: int = 0) -> Tuple[int, int, i
     return v, p, r
 
 
-def _div(num: int, den: int, min_prec: int) -> Union[Decimal, Fraction]:
+def _div(num: int, den: int, min_prec: int) -> Decimal | Fraction:
     # Return num / den as Decimal,
     # if possible with precision <= max(minPrec, MAX_DEC_PRECISION),
     # otherwise as Fraction
@@ -1615,7 +1603,6 @@ _dflt_rounding_mode = ROUNDING.ROUND_HALF_EVEN
 
 def get_dflt_rounding_mode() -> ROUNDING:
     """Return default rounding mode."""
-    global _dflt_rounding_mode
     return _dflt_rounding_mode
 
 
@@ -1639,10 +1626,10 @@ ZERO = Decimal(0)
 ONE = Decimal(1)
 
 __all__ = [
-    "Decimal",
-    "ZERO",
     "ONE",
     "ROUNDING",
+    "ZERO",
+    "Decimal",
     "get_dflt_rounding_mode",
     "set_dflt_rounding_mode",
 ]

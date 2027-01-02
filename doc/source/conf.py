@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 #
 # decimalfp documentation build configuration file, created by
 # sphinx-quickstart on Sat Nov 22 18:00:30 2014.

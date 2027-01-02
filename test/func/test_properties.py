@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Name:        test_properties
 # Purpose:     Test driver for package 'decimalfp' (properties)
@@ -35,7 +34,7 @@ def test_magnitude(impl, value, magn):
 def test_magnitude_fail_on_zero(impl):
     dec = impl.Decimal()
     with pytest.raises(OverflowError):
-        m = dec.magnitude
+        _ = dec.magnitude
     dec = impl.Decimal("0.1")
     assert dec.magnitude == -1
 

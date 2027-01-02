@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Name:        test_adjustments
 # Purpose:     Test driver for package 'decimalfp' (computations)
@@ -40,7 +39,7 @@ class FakeReal:
         self.f = float(value)
 
     def __int__(self):
-        """math.trunc(self)"""  # noqa: D400
+        """math.trunc(self)"""
         return int(self.f)
 
 

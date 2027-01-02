@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Name:        conftest
 # Purpose:     Shared pytest fixtures
@@ -18,11 +17,10 @@
 
 # standard library imports
 
-from importlib import import_module
 import os
+from importlib import import_module
 
 # third-party imports
-
 import pytest
 
 # local imports

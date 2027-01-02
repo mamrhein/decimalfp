@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Name:        test_constructors
 # Purpose:     Test driver for package 'decimalfp' (constructors)
@@ -18,16 +17,15 @@
 """Test driver for package 'decimalfp' (constructors)."""
 
 import copy
+import sys
 from decimal import Decimal as StdLibDecimal  # , InvalidOperation
 from fractions import Fraction
 from numbers import Integral
-import sys
 
 import pytest
 
 # noinspection PyUnresolvedReferences,PyProtectedMember
 from decimalfp._pydecimalfp import MAX_DEC_PRECISION
-
 
 sys.set_int_max_str_digits(MAX_DEC_PRECISION)
 
@@ -43,7 +41,6 @@ def dflt_rounding(impl):
 # noinspection PyUnusedLocal
 def test_dflt_rounding(dflt_rounding):
     """Activate fixture to set default rounding"""
-    pass
 
 
 class IntWrapper:

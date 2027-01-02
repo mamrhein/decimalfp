@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Name:        test_adjustments
 # Purpose:     Test driver for package 'decimalfp' (adjustments)
@@ -21,7 +20,6 @@ import pytest
 
 from decimalfp._pydecimalfp import MAX_DEC_PRECISION
 
-
 ctx = getcontext()
 ctx.prec = 3350
 
@@ -36,7 +34,6 @@ def dflt_rounding(impl):
 
 def test_dflt_rounding(dflt_rounding):
     """Activate fixture to set default rounding"""
-    pass
 
 
 @pytest.mark.parametrize(("value", "prec"),
@@ -76,7 +73,7 @@ def test_adjust_round(impl, rnd, value, prec):
     adj = dec.adjusted(prec, rounding=rnd)
     res_prec = max(prec, 0)
     assert adj.precision == res_prec
-    quant = StdLibDecimal("1e%i" % -prec)
+    quant = StdLibDecimal(f"1e{-prec}")
     # compute equivalent StdLibDecimal
     eq_dec = StdLibDecimal(value).quantize(quant, rnd.name)
     assert adj.as_fraction() == Fraction(eq_dec)
@@ -238,12 +235,14 @@ def test_pos(impl, value):
                          ids=("compact", "large", "fraction", "0"))
 def test_neg(impl, value):
     dec = impl.Decimal(value)
-    assert -(-dec) == dec
-    assert -(-(-dec)) == -dec
+    neg_dec = -dec
+    assert -neg_dec == dec
+    neg_neg_dec = -neg_dec
+    assert -neg_neg_dec == -dec
     if dec <= 0:
-        assert -dec >= 0
+        assert neg_dec >= 0
     else:
-        assert -dec <= 0
+        assert neg_dec <= 0
 
 
 @pytest.mark.parametrize("value",

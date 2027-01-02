@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Name:        test_properties
 # Purpose:     Test driver for package 'decimalfp' (conversions)
@@ -15,8 +14,8 @@
 """Test driver for package 'decimalfp' (conversions)."""
 
 
-from fractions import Fraction
 import math
+from fractions import Fraction
 
 import pytest
 

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Name:        rounding
 # Purpose:     Rounding parameters for decimal fixed-point arithmetic
@@ -19,6 +18,7 @@
 
 # standard library imports
 from enum import Enum
+from typing import Self
 
 
 # rounding modes equivalent to those defined in standard lib module 'decimal'
@@ -28,7 +28,7 @@ class ROUNDING(Enum):
 
     __next_value__ = 1
 
-    def __new__(cls, doc: str) -> 'ROUNDING':
+    def __new__(cls, doc: str) -> Self:
         """Return new member of the Enum."""
         member = object.__new__(cls)
         member._value_ = cls.__next_value__

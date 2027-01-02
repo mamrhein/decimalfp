@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Name:        decimalfp (package)
 # Purpose:     Decimal fixed-point arithmetic
@@ -250,12 +249,12 @@ import platform
 _impl = platform.python_implementation()
 del platform
 
-import os  # noqa: E402
+import os
 
 _force_python_impl = os.getenv("DECIMALFP_FORCE_PYTHON_IMPL")
 del os
 
-from fractions import Fraction  # noqa: E402
+from fractions import Fraction
 
 # patch Fraction, so that issubclass(Fraction, SupportsAsIntergerRatio) is True
 if not hasattr(Fraction, "as_integer_ratio"):
@@ -293,10 +292,10 @@ else:  # pragma: no cover
 
 # define public namespace
 __all__ = [
-    "Decimal",
-    "ZERO",
     "ONE",
     "ROUNDING",
+    "ZERO",
+    "Decimal",
     "get_dflt_rounding_mode",
     "set_dflt_rounding_mode",
 ]

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Name:        test_adjustments
 # Purpose:     Test driver for package 'decimalfp' (comparisons)
@@ -15,15 +14,13 @@
 """Test driver for package 'decimalfp' (comparisons)."""
 
 
-from decimal import Decimal as StdLibDecimal
-from decimal import getcontext, InvalidOperation
-from fractions import Fraction
-import numbers
 import operator
 import sys
+from decimal import Decimal as StdLibDecimal
+from decimal import InvalidOperation, getcontext
+from fractions import Fraction
 
 import pytest
-
 
 EQUALITY_OPS = (operator.eq, operator.ne)
 ORDERING_OPS = (operator.le, operator.lt, operator.ge, operator.gt)
@@ -68,8 +65,8 @@ def chk_eq(dec, equiv):
     assert equiv <= dec
     assert dec <= equiv
     assert equiv >= dec
-    assert not(dec != equiv)
-    assert not(equiv != dec)
+    assert (dec != equiv) is False
+    assert (equiv != dec) is False
     assert not(dec > equiv)
     assert not(equiv < dec)
     assert not(dec < equiv)
@@ -133,12 +130,12 @@ def test_eq_complex(impl, value):
     non_equiv = complex(float(value), 1)
     assert dec == equiv
     assert equiv == dec
-    assert not (dec != equiv)
-    assert not(equiv != dec)
+    assert (dec != equiv) is False
+    assert (equiv != dec) is False
     assert dec != non_equiv
     assert non_equiv != dec
-    assert not (dec == non_equiv)
-    assert not(non_equiv == dec)
+    assert (dec == non_equiv) is False
+    assert (non_equiv == dec) is False
 
 
 def chk_gt(dec, non_equiv_gt):
@@ -148,8 +145,8 @@ def chk_gt(dec, non_equiv_gt):
     assert non_equiv_gt > dec
     assert dec <= non_equiv_gt
     assert non_equiv_gt >= dec
-    assert not(dec == non_equiv_gt)
-    assert not(non_equiv_gt == dec)
+    assert (dec == non_equiv_gt) is False
+    assert (non_equiv_gt == dec) is False
     assert not(dec > non_equiv_gt)
     assert not(non_equiv_gt < dec)
     assert not(dec >= non_equiv_gt)
@@ -165,8 +162,8 @@ def chk_lt(dec, non_equiv_lt):
     assert non_equiv_lt < dec
     assert dec >= non_equiv_lt
     assert non_equiv_lt <= dec
-    assert not(dec == non_equiv_lt)
-    assert not(non_equiv_lt == dec)
+    assert (dec == non_equiv_lt) is False
+    assert (non_equiv_lt == dec) is False
     assert not(dec < non_equiv_lt)
     assert not(non_equiv_lt > dec)
     assert not(dec <= non_equiv_lt)
@@ -239,8 +236,8 @@ def test_ord_ops_complex(impl, op, value):
                          ids=("other='1/5'", "other=operator.ne"))
 def test_eq_ops_non_number(impl, other):
     dec = impl.Decimal('3.12')
-    assert not(dec == other)
-    assert not(other == dec)
+    assert (dec == other) is False
+    assert (other == dec) is False
     assert dec != other
     assert other != dec
 
@@ -269,8 +266,8 @@ def test_inf(impl, other):
                          ids=("other='nan' (float)", "other='nan' (Decimal)"))
 def test_eq_ops_nan(impl, other):
     dec = impl.Decimal()
-    assert not(dec == other)
-    assert not(other == dec)
+    assert (dec == other) is False
+    assert (other == dec) is False
     assert dec != other
     assert other != dec
 

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Name:        test_perf
 # Purpose:     Compare performance of different implementations of Decimal
@@ -17,9 +16,8 @@
 """Compare performance of different implementations of Decimal."""
 
 
-from decimal import getcontext
 import operator
-
+from decimal import getcontext
 
 ctx = getcontext()
 ctx.prec = 1250
