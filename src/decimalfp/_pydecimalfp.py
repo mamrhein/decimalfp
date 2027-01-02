@@ -576,6 +576,8 @@ class Decimal(Rational):
             raise ValueError("Precision must be >= 0.")
         if prec > MAX_DEC_PRECISION:
             raise ValueError("Precision limit exceeded.")
+        if rounding is not None and not isinstance(rounding, ROUNDING):
+            raise TypeError(f"Illegal rounding mode: {rounding!r}")
 
         if isinstance(other, Decimal):
             if other._value == 0:
@@ -588,8 +590,10 @@ class Decimal(Rational):
                 onum, oden = other.as_integer_ratio()
             except (ValueError, OverflowError):
                 raise ValueError("Unsupported operand: %s" % repr(other))
-        elif isinstance(other, _StdLibDecimal):
-            return self.div(Decimal(other), prec, rounding)
+            if not isinstance(onum, int) or not isinstance(oden, int):
+                raise TypeError(
+                    "as_integer_ratio() must return a pair of integers."
+                )
         else:
             raise TypeError(
                 "Can't divide by a '%s': %s."

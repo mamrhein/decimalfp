@@ -178,9 +178,8 @@ PyDoc_STRVAR(
     Decimal_div_doc,
     "Return `self` divided by `other`, rounded to `precision`.\n\n"
     "Args:\n"
-    "    other (Number): divisor; must be a `Rational` or a number which is\n"
-    "        convertable to a `Rational` (i. e. must support\n"
-    "        'as_integer_ratio')\n"
+    "    other: divisor; must be a `Decimal`, a `Rational`, or an object\n"
+    "        supporting `as_integer_ratio`\n"
     "    precision (numbers.Integral): number of fractional digits of the\n"
     "        result\n"
     "    rounding (ROUNDING): rounding mode (default: None)\n\n"

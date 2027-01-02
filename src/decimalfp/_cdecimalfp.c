@@ -427,18 +427,55 @@ CLEAN_UP:
     return dec;
 }
 
+static int
+py_integer_ratio_from_obj(PyObject *obj, PyObject **numerator,
+                          PyObject **denominator) {
+    PyObject *ratio = NULL;
+    PyObject *seq = NULL;
+    PyObject *num = NULL;
+    PyObject *den = NULL;
+
+    ASSIGN_AND_CHECK_NULL(ratio,
+                          PyObject_CallMethod(obj, "as_integer_ratio",
+                                              NULL));
+    ASSIGN_AND_CHECK_NULL(seq, PySequence_Tuple(ratio));
+    if (PySequence_Size(seq) != 2) {
+        PyErr_SetString(PyExc_ValueError,
+                        "as_integer_ratio() must return a pair of "
+                        "integers.");
+        goto ERROR;
+    }
+    ASSIGN_AND_CHECK_NULL(num, PySequence_GetItem(seq, 0));
+    ASSIGN_AND_CHECK_NULL(den, PySequence_GetItem(seq, 1));
+    if (!PyLong_Check(num) || !PyLong_Check(den)) {
+        PyErr_SetString(PyExc_TypeError,
+                        "as_integer_ratio() must return a pair of "
+                        "integers.");
+        goto ERROR;
+    }
+    *numerator = num;
+    *denominator = den;
+    Py_XDECREF(ratio);
+    Py_XDECREF(seq);
+    return 0;
+
+ERROR:
+    Py_XDECREF(ratio);
+    Py_XDECREF(seq);
+    Py_XDECREF(num);
+    Py_XDECREF(den);
+    return -1;
+}
+
 static PyObject *
 DecimalType_from_float(PyTypeObject *type, PyObject *val,
                        long adjust_to_prec) {
     PyObject *dec = NULL;
-    PyObject *ratio = NULL;
     PyObject *numerator = NULL;
     PyObject *denominator = NULL;
 
-    ASSIGN_AND_CHECK_NULL(ratio,
-                          PyObject_CallMethod(val, "as_integer_ratio", NULL));
-    ASSIGN_AND_CHECK_NULL(numerator, PySequence_GetItem(ratio, 0));
-    ASSIGN_AND_CHECK_NULL(denominator, PySequence_GetItem(ratio, 1));
+    if (py_integer_ratio_from_obj(val, &numerator, &denominator) != 0)
+        goto ERROR;
     ASSIGN_AND_CHECK_NULL(dec, DecimalType_from_num_den(type, numerator,
                                                         denominator,
                                                         adjust_to_prec));
@@ -457,7 +494,6 @@ ERROR:
     }
 
 CLEAN_UP:
-    Py_XDECREF(ratio);
     Py_XDECREF(numerator);
     Py_XDECREF(denominator);
     return dec;
@@ -1059,7 +1095,6 @@ Decimal_bool(DecimalObject *x) {
 
 static fpdec_t *
 fpdec_from_number(fpdec_t *tmp, PyObject *obj) {
-    PyObject *ratio = NULL;
     PyObject *num = NULL;
     PyObject *den = NULL;
     error_t rc;
@@ -1087,12 +1122,9 @@ fpdec_from_number(fpdec_t *tmp, PyObject *obj) {
         if (rc == FPDEC_OK)
             fpdec = tmp;
     }
-    else if (PyObject_HasAttrString((PyObject *)Py_TYPE(obj), "as_integer_ratio")) {
-        ASSIGN_AND_CHECK_NULL(ratio,
-                              PyObject_CallMethod(obj, "as_integer_ratio",
-                                                  NULL));
-        ASSIGN_AND_CHECK_NULL(num, PySequence_GetItem(ratio, 0));
-        ASSIGN_AND_CHECK_NULL(den, PySequence_GetItem(ratio, 1));
+    else if (PyObject_HasAttrString(obj, "as_integer_ratio")) {
+        if (py_integer_ratio_from_obj(obj, &num, &den) != 0)
+            goto ERROR;
         rc = fpdec_from_num_den(tmp, num, den, -1);
         if (rc == FPDEC_OK)
             fpdec = tmp;
@@ -1111,7 +1143,6 @@ ERROR:
     }
 
 CLEAN_UP:
-    Py_XDECREF(ratio);
     Py_XDECREF(num);
     Py_XDECREF(den);
     return fpdec;
@@ -1615,8 +1646,9 @@ Decimal_quantize(DecimalObject *self, PyObject *args, PyObject *kwds) {
     fp_quant = fpdec_from_number(&tmp_q, quant);
     if (fp_quant == NULL) {
         if (PyErr_Occurred()) {
-            PyErr_Format(PyExc_ValueError, "Can't quantize to '%R'.",
-                         quant);
+            if (!PyErr_ExceptionMatches(PyExc_TypeError))
+                PyErr_Format(PyExc_ValueError, "Can't quantize to '%R'.",
+                             quant);
             goto ERROR;
         }
         else if (PyObject_IsInstance(quant, Real) ||
@@ -1668,7 +1700,6 @@ CLEAN_UP:
 static int
 py_ratio_from_number(PyObject *obj, PyObject **numerator,
                      PyObject **denominator) {
-    PyObject *ratio = NULL;
     PyObject *num = NULL;
     PyObject *den = NULL;
     PyObject *attr_num = NULL;
@@ -1687,31 +1718,30 @@ py_ratio_from_number(PyObject *obj, PyObject **numerator,
         num = obj;
         ASSIGN_AND_CHECK_NULL(den, PyLong_FromLong(1));
     }
-    else if (PyObject_IsInstance(obj, Rational)) {
-        ASSIGN_AND_CHECK_NULL(attr_num,
-                              PyObject_GetAttrString(obj, "numerator"));
-        ASSIGN_AND_CHECK_NULL(attr_den,
-                              PyObject_GetAttrString(obj, "denominator"));
-        ASSIGN_AND_CHECK_NULL(num, PyNumber_Long(attr_num));
-        ASSIGN_AND_CHECK_NULL(den, PyNumber_Long(attr_den));
-    }
-    else if (PyObject_HasAttrString((PyObject *)Py_TYPE(obj),
-                                    "as_integer_ratio") ||
-             PyObject_IsInstance(obj, StdLibDecimal)) {
-        ASSIGN_AND_CHECK_NULL(ratio,
-                              PyObject_CallMethod(obj, "as_integer_ratio",
-                                                  NULL));
-        ASSIGN_AND_CHECK_NULL(num, PySequence_GetItem(ratio, 0));
-        ASSIGN_AND_CHECK_NULL(den, PySequence_GetItem(ratio, 1));
-    }
     else {
-        PyErr_Format(PyExc_TypeError, "Can't divide by a '%S': %R.",
-                     Py_TYPE(obj), obj);
-        goto ERROR;
+        int is_rational = PyObject_IsInstance(obj, Rational);
+        if (is_rational < 0)
+            goto ERROR;
+        if (is_rational) {
+            ASSIGN_AND_CHECK_NULL(attr_num,
+                                  PyObject_GetAttrString(obj, "numerator"));
+            ASSIGN_AND_CHECK_NULL(attr_den,
+                                  PyObject_GetAttrString(obj, "denominator"));
+            ASSIGN_AND_CHECK_NULL(num, PyNumber_Long(attr_num));
+            ASSIGN_AND_CHECK_NULL(den, PyNumber_Long(attr_den));
+        }
+        else if (PyObject_HasAttrString(obj, "as_integer_ratio")) {
+            if (py_integer_ratio_from_obj(obj, &num, &den) != 0)
+                goto ERROR;
+        }
+        else {
+            PyErr_Format(PyExc_TypeError, "Can't divide by a '%S': %R.",
+                         Py_TYPE(obj), obj);
+            goto ERROR;
+        }
     }
     *numerator = num;
     *denominator = den;
-    Py_XDECREF(ratio);
     Py_XDECREF(attr_num);
     Py_XDECREF(attr_den);
     return 0;
@@ -1725,7 +1755,6 @@ ERROR:
             PyErr_Format(PyExc_ValueError, "Unsupported operand: %R.", obj);
         }
     }
-    Py_XDECREF(ratio);
     Py_XDECREF(attr_num);
     Py_XDECREF(attr_den);
     Py_XDECREF(num);
@@ -1751,6 +1780,7 @@ Decimal_div(DecimalObject *self, PyObject *args, PyObject *kwds) {
     fpdec_t *fp_other;
     error_t rc;
     long prec;
+    int overflow;
 
     if (!PyArg_ParseTupleAndKeywords(args, kwds, "OO|O", kw_names, &other,
                                      &precision, &rounding))
@@ -1769,15 +1799,15 @@ Decimal_div(DecimalObject *self, PyObject *args, PyObject *kwds) {
                         "Precision must be of type 'Integral'.");
         goto ERROR;
     }
-    prec = PyLong_AsLong(pylong_prec);
-    if (PyErr_Occurred())
+    prec = PyLong_AsLongAndOverflow(pylong_prec, &overflow);
+    if (prec == -1 && PyErr_Occurred())
         goto ERROR;
-    if (prec < 0) {
-        PyErr_SetString(PyExc_ValueError, "Precision must be >= 0.");
+    if (overflow > 0 || prec > FPDEC_MAX_DEC_PREC) {
+        PyErr_SetString(PyExc_ValueError, "Precision limit exceeded.");
         goto ERROR;
     }
-    if (prec > FPDEC_MAX_DEC_PREC) {
-        PyErr_SetString(PyExc_ValueError, "Precision limit exceeded.");
+    if (overflow < 0 || prec < 0) {
+        PyErr_SetString(PyExc_ValueError, "Precision must be >= 0.");
         goto ERROR;
     }
 
@@ -1795,14 +1825,8 @@ Decimal_div(DecimalObject *self, PyObject *args, PyObject *kwds) {
     }
     if (PyErr_Occurred())
         goto ERROR;
-    if (!(PyObject_IsInstance(other, Number) ||
-          PyObject_IsInstance(other, StdLibDecimal))) {
-        PyErr_Format(PyExc_TypeError, "Can't divide by a '%S': %R.",
-                     Py_TYPE(other), other);
-        goto ERROR;
-    }
 
-    // other is numeric, but not exactly representable as Decimal
+    // other is not exactly representable as Decimal
     fpdec_reset_to_zero(&tmp_other, 0);
     if (py_ratio_from_number((PyObject *)self, &self_num, &self_den) != 0)
         goto ERROR;
