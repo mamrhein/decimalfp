@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """Test driver for package 'decimalfp' (fused multiply-add)."""
 
 from fractions import Fraction
@@ -30,9 +29,9 @@ def test_fma_matches_exact_result(impl, a, b, c):
 
 def test_fma_mixed_operands(impl):
     assert impl.Decimal("2").fma(3, 4) == 10
-    assert impl.Decimal("1.5").fma(Fraction(1, 4), impl.Decimal("0.25")) == impl.Decimal(
-        "0.625"
-    )
+    assert impl.Decimal("1.5").fma(
+        Fraction(1, 4), impl.Decimal("0.25")
+    ) == impl.Decimal("0.625")
     assert impl.Decimal("1").fma(impl.Decimal("1"), Fraction(1, 3)) == Fraction(4, 3)
 
 
