@@ -1,4 +1,3 @@
-# coding=utf-8
 """Setup package 'decimalfp'."""
 
 import os
@@ -11,7 +10,7 @@ from setuptools import Extension, setup
 def have_gcc() -> bool:
     """Return true if gcc is available, false otherwise."""
     try:
-        subprocess.run(["gcc", "--version"])
+        subprocess.run(["gcc", "--version"], check=False)
     except OSError:
         return False
     else:
@@ -26,7 +25,7 @@ if have_gcc():
         if fn.endswith((".c",))
     )
 
-    DEBUG = int(os.getenv("DEBUG", 0))
+    DEBUG = int(os.getenv("DEBUG", "0"))
     cflags = sysconfig.get_config_var("CFLAGS")
     if cflags:
         extra_compile_args = cflags.split() + ["-Wall", "-Wextra"]
@@ -58,7 +57,7 @@ setup(
     packages=["decimalfp"],
     package_data=package_data,
     ext_modules=ext_modules,
-    python_requires=">=3.11",
+    python_requires=">=3.13",
     license="BSD-2-Clause",
     keywords="fixed-point decimal number datatype",
     platforms="all",

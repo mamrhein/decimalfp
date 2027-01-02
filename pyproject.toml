@@ -1,14 +1,23 @@
 [project]
 name = "decimalfp"
-requires-python = ">= 3.11"
+description = "Decimal numbers with fixed-point arithmetic"
+readme.file = "README.md"
+readme.content-type = "text/markdown"
+requires-python = ">= 3.13"
 authors = [
-    { name = "Michael Amrhein", email="michael@adrhinum.de" },
+  { name = "Michael Amrhein", email = "michael@adrhinum.de" },
 ]
 urls.Homepage = "https://github.com/mamrhein/decimalfp"
-description = "Decimal numbers with fixed-point arithmetic"
-readme.content-type = "text/markdown"
-readme.file = "README.md"
 dynamic = ["version"]
+
+[dependency-groups]
+dev = [
+  "Sphinx>=4.0",
+  "pytest",
+  "setuptools>=42",
+  "sphinx_py3doc_enhanced_theme>=2.4",
+  "tox>=4.30",
+]
 
 [build-system]
 requires = [
@@ -20,12 +29,3 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools_scm]
 version_file = "src/decimalfp/version.py"
-
-[dependency-groups]
-dev = [
-    "pytest",
-    "setuptools>=42",
-    "Sphinx>=4.0",
-    "sphinx_py3doc_enhanced_theme>=2.4",
-    "tox>=4.30",
-]
