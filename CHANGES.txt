@@ -1,8 +1,8 @@
 Version     Changes
 ------------------------------------------------------------------------------
-unreleased  Added `Decimal.div` to divide and round to a given precision
-            (issue #5).
-            Added `Decimal.fma` for fused multiply-add (issue #3).
+0.14.0      Added `Decimal.div` to divide and round to a given precision
+            (issue #5). Thx to Hill-1024 and pwxwmm.
+            Added `Decimal.fma` for fused multiply-add (issue #3). Thx to pwxwmm.
 
 0.13.0      Set minimal Python version to 3.11.
             Enabled compilation of C modules using clang.
