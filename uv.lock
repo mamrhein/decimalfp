@@ -164,6 +164,7 @@ wheels = [
 
 [[package]]
 name = "decimalfp"
+version = "0.14.0"
 source = { editable = "." }
 
 [package.dev-dependencies]

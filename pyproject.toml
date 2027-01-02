@@ -1,5 +1,6 @@
 [project]
 name = "decimalfp"
+version = "0.14.0"
 description = "Decimal numbers with fixed-point arithmetic"
 readme.file = "README.md"
 readme.content-type = "text/markdown"
@@ -8,7 +9,6 @@ authors = [
   { name = "Michael Amrhein", email = "michael@adrhinum.de" },
 ]
 urls.Homepage = "https://github.com/mamrhein/decimalfp"
-dynamic = ["version"]
 
 [dependency-groups]
 dev = [
@@ -22,10 +22,6 @@ dev = [
 [build-system]
 requires = [
   "setuptools>=42",
-  "setuptools_scm[toml]>=8.0",
   "wheel",
 ]
 build-backend = "setuptools.build_meta"
-
-[tool.setuptools_scm]
-version_file = "src/decimalfp/version.py"
