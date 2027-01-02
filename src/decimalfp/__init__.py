@@ -220,6 +220,20 @@ also support all rounding modes mentioned above.
     Decimal('12.6')
     >>> d.quantize(4)
     Decimal('12')
+
+Division with a limited precision
+---------------------------------
+
+The operator `/` returns an exact result. When that result cannot be
+represented as a :class:`Decimal` within the precision limit, a
+`fractions.Fraction` is returned. The method :meth:`div` instead always
+returns a :class:`Decimal` rounded to a given number of fractional digits.
+
+    >>> Decimal('1').div(Decimal('3'), 4)
+    Decimal('0.3333')
+    >>> Decimal('1').div(3, 2, ROUNDING.ROUND_UP)
+    Decimal('0.34')
+
     0.13.0      Set minimal Python version to 3.11.
                 Allow compilation by clang.
 

@@ -110,8 +110,9 @@ round_u128(fpdec_sign_t sign, uint128_t *quot, uint128_t *rem,
 
     switch (rounding) {
         case FPDEC_ROUND_05UP:
-            // Round down unless last digit is 0 or 5
-            if (U128P_LO(quot) % 5 == 0)
+            // Round down unless last digit is 0 or 5. Since 2^64 == 1
+            // (mod 5), the quotient modulo 5 is the sum of its words.
+            if ((U128P_LO(quot) + U128P_HI(quot)) % 5 == 0)
                 return true;
             break;
         case FPDEC_ROUND_CEILING:

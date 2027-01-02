@@ -53,6 +53,9 @@ typedef struct fpdec_digit_array fpdec_digit_array_t;
 // Constructors
 
 fpdec_digit_array_t *
+digits_alloc(size_t n_digits);
+
+fpdec_digit_array_t *
 digits_copy(const fpdec_digit_array_t *src, fpdec_n_digits_t n_shift,
             fpdec_n_digits_t n_add_leading_zeros);
 

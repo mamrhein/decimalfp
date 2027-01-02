@@ -960,7 +960,8 @@ fpdec_shint_formatted(const fpdec_t *fpdec, const format_spec_t *fmt_spec,
         1 +     // provision for sign
         // maximum number of integral decimal digits (incl. provision for
         // multi-byte thousands sep character)
-        (MAX_N_DEC_DIGITS_IN_SHINT - dec_prec) * (1 + len_thousands_sep) +
+        (size_t)MAX(MAX_N_DEC_DIGITS_IN_SHINT - (int)dec_prec, 1) *
+        (1 + len_thousands_sep) +
         // radix point
         len_decimal_point +
         // fractional digits
@@ -977,9 +978,11 @@ fpdec_shint_formatted(const fpdec_t *fpdec, const format_spec_t *fmt_spec,
     // separate integral and fractional part
     uint128_t int_part = U128_FROM_SHINT(fpdec);
     uint64_t frac_part = 0;
-    if (dec_prec > 0)
+    if (dec_prec > 0 && !U128_EQ_ZERO(int_part)) {
+        assert(dec_prec <= UINT64_10_POW_N_CUTOFF);
         // split shifted int
         frac_part = u128_idiv_u64(&int_part, u64_10_pow_n(dec_prec));
+    }
     else if (n_add_int_zeros > 0)
         // shift int part
         u128_imul_u64(&int_part, u64_10_pow_n(n_add_int_zeros));
@@ -2095,6 +2098,29 @@ fpdec_div_abs_dyn_by_dyn_exact(fpdec_t *z, const fpdec_t *x,
     return FPDEC_OK;
 }
 
+static fpdec_n_digits_t
+digits_trimmed_len(const fpdec_digit_array_t *digit_array) {
+    fpdec_n_digits_t n = digit_array->n_signif;
+    while (n > 0 && digit_array->digits[n - 1] == 0)
+        n--;
+    return n;
+}
+
+static int
+digits_cmp_trimmed(const fpdec_digit_array_t *x,
+                   const fpdec_digit_array_t *y) {
+    fpdec_n_digits_t nx = digits_trimmed_len(x);
+    fpdec_n_digits_t ny = digits_trimmed_len(y);
+    if (nx != ny)
+        return nx < ny ? -1 : 1;
+    while (nx > 0) {
+        nx--;
+        if (x->digits[nx] != y->digits[nx])
+            return x->digits[nx] < y->digits[nx] ? -1 : 1;
+    }
+    return 0;
+}
+
 error_t
 fpdec_div_abs_dyn_by_dyn(fpdec_t *z, const fpdec_t *x, const fpdec_t *y,
                          const int prec_limit,
@@ -2102,64 +2128,210 @@ fpdec_div_abs_dyn_by_dyn(fpdec_t *z, const fpdec_t *x, const fpdec_t *y,
     if (prec_limit == -1)
         return fpdec_div_abs_dyn_by_dyn_exact(z, x, y);
 
-    else {
-        FPDEC_DEC_PREC(z) = prec_limit;
-        // calculate digit shifts to accomplish wanted precision
-        int quot_exp = FPDEC_DYN_EXP(x) - FPDEC_DYN_EXP(y);
-        int res_exp = -prec_limit / DEC_DIGITS_PER_DIGIT - 1;
-        int d_shift = prec_limit % DEC_DIGITS_PER_DIGIT;
-        fpdec_n_digits_t x_n_shift, y_n_shift;
-        fpdec_n_digits_t x_n_digits_after_shift, y_n_digits_after_shift;
-        bool carry;
-        error_t rc;
+    error_t rc = FPDEC_OK;
+    int p = prec_limit;
+    int q_dec = p / DEC_DIGITS_PER_DIGIT;
+    int r_dec = p % DEC_DIGITS_PER_DIGIT;
+    int z_exp;
+    int dec_shift;
+    int64_t exp_shift;
+    fpdec_n_digits_t n_shift;
+    fpdec_n_digits_t d_shift;
+    fpdec_digit_array_t *num = NULL;
+    fpdec_digit_array_t *den = NULL;
+    fpdec_digit_array_t *quot = NULL;
+    fpdec_digit_array_t *rem = NULL;
+    fpdec_digit_array_t *twice_rem = NULL;
+    fpdec_digit_t rem_digit = 0;
+    bool rem_is_scalar = false;
+    bool rem_nonzero;
+    int half_cmp = 0;
+    bool increment = false;
+    enum FPDEC_ROUNDING_MODE rnd;
 
-        if (res_exp < quot_exp) {
-            x_n_shift = (fpdec_n_digits_t)(quot_exp - res_exp);
-            x_n_digits_after_shift = FPDEC_DYN_N_DIGITS(x) + x_n_shift;
-            y_n_shift = 0;
-            y_n_digits_after_shift = FPDEC_DYN_N_DIGITS(y);
+    FPDEC_DEC_PREC(z) = prec_limit;
+
+    if (r_dec == 0) {
+        z_exp = -q_dec;
+        dec_shift = 0;
+    }
+    else {
+        z_exp = -q_dec - 1;
+        dec_shift = DEC_DIGITS_PER_DIGIT - r_dec;
+    }
+
+    // Q = floor((x / y) * 10 ^ prec_limit) is obtained by dividing
+    // Dx * RADIX ^ n_shift by Dy * 10 ^ dec_shift * RADIX ^ d_shift.
+    exp_shift = (int64_t)FPDEC_DYN_EXP(x) -
+                (int64_t)FPDEC_DYN_EXP(y) - z_exp;
+    if (exp_shift >= 0) {
+        if ((uint64_t)exp_shift >
+            UINT32_MAX - x->digit_array->n_signif) {
+            ERROR(FPDEC_N_DIGITS_LIMIT_EXCEEDED);
         }
-        else {
-            x_n_shift = 0;
-            x_n_digits_after_shift = FPDEC_DYN_N_DIGITS(x);
-            y_n_shift = (fpdec_n_digits_t)(res_exp - quot_exp);
-            y_n_digits_after_shift = FPDEC_DYN_N_DIGITS(y) + y_n_shift;
+        n_shift = (fpdec_n_digits_t)exp_shift;
+        d_shift = 0;
+    }
+    else {
+        if ((uint64_t)(-exp_shift) >
+            UINT32_MAX - y->digit_array->n_signif - 1) {
+            ERROR(FPDEC_N_DIGITS_LIMIT_EXCEEDED);
         }
-        // check if result will have significant digits (before rounding!)
-        if (x_n_digits_after_shift >= y_n_digits_after_shift) {
-            fpdec_digit_array_t *q_digits =
-                digits_div_limit_prec(x->digit_array, x_n_shift,
-                                      y->digit_array, y_n_shift);
-            if (q_digits == NULL)
-                MEMERROR;
-            carry = digits_round(q_digits, FPDEC_SIGN(z),
-                                 DEC_DIGITS_PER_DIGIT - d_shift,
-                                 rounding);
-            if (carry) {
-                // total carry-over
-                res_exp += q_digits->n_signif;
-                q_digits->digits[0] = 1UL;
-                q_digits->n_signif = 1;
-            }
-            FPDEC_DYN_EXP(z) = res_exp;
-            z->digit_array = q_digits;
-            z->dyn_alloc = true;
+        n_shift = 0;
+        d_shift = (fpdec_n_digits_t)(-exp_shift);
+    }
+
+    num = digits_copy(x->digit_array, n_shift, 0);
+    if (num == NULL) {
+        rc = ENOMEM;
+        goto CLEAN_UP;
+    }
+    den = digits_copy(y->digit_array, d_shift, 1);
+    if (den == NULL) {
+        rc = ENOMEM;
+        goto CLEAN_UP;
+    }
+    if (dec_shift > 0)
+        digits_imul_digit(den, u64_10_pow_n(dec_shift));
+
+    if (num->n_signif < den->n_signif) {
+        // Quotient is zero; num is the remainder.
+        quot = digits_alloc(1);
+        if (quot == NULL) {
+            rc = ENOMEM;
+            goto CLEAN_UP;
         }
-        else {
-            // result < 10 ^ -prec_limit (before rounding)
-            // and may be rounded to 10 ^ -prec_limit
-            fpdec_digit_t digit = u64_10_pow_n(d_shift);
-            digit *= round_qr(FPDEC_SIGN(z), 0, 0, true, digit, rounding);
-            if (digit != 0) {
-                FPDEC_DYN_EXP(z) = -prec_limit / DEC_DIGITS_PER_DIGIT;
-                rc = digits_from_digits(&(z->digit_array), &digit, 1);
-                if (rc != FPDEC_OK)
-                    return rc;
-                z->dyn_alloc = true;
-            }
+        quot->n_signif = 1;
+        quot->digits[0] = 0;
+        rem = num;
+        num = NULL;
+    }
+    else if (den->n_signif == 1) {
+        quot = digits_div_digit(num, 0, den->digits[0], &rem_digit);
+        if (quot == NULL) {
+            rc = ENOMEM;
+            goto CLEAN_UP;
+        }
+        rem_is_scalar = true;
+    }
+    else {
+        quot = digits_divmod(num, 0, den, 0, &rem);
+        if (quot == NULL) {
+            rc = rem == NULL ? ENOMEM : FPDEC_N_DIGITS_LIMIT_EXCEEDED;
+            goto CLEAN_UP;
+        }
+        if (rem == NULL) {
+            rc = ENOMEM;
+            goto CLEAN_UP;
         }
     }
-    return FPDEC_OK;
+    if (num != NULL) {
+        fpdec_mem_free((void *)num);
+        num = NULL;
+    }
+
+    if (rem_is_scalar) {
+        rem_nonzero = rem_digit != 0;
+        if (rem_nonzero) {
+            fpdec_digit_t comp = den->digits[0] - rem_digit;
+            half_cmp = rem_digit < comp ? -1 :
+                       (rem_digit == comp ? 0 : 1);
+        }
+    }
+    else {
+        rem_nonzero = !digits_all_zero(rem->digits, rem->n_signif);
+        if (rem_nonzero) {
+            twice_rem = digits_copy(rem, 0, 1);
+            if (twice_rem == NULL) {
+                rc = ENOMEM;
+                goto CLEAN_UP;
+            }
+            digits_imul_digit(twice_rem, 2);
+            half_cmp = digits_cmp_trimmed(twice_rem, den);
+        }
+    }
+
+    if (rem_nonzero) {
+        rnd = rounding == FPDEC_ROUND_DEFAULT ?
+              fpdec_get_default_rounding_mode() : rounding;
+        switch (rnd) {
+            case FPDEC_ROUND_05UP:
+                increment = quot->digits[0] % 5 == 0;
+                break;
+            case FPDEC_ROUND_CEILING:
+                increment = FPDEC_SIGN(z) >= 0;
+                break;
+            case FPDEC_ROUND_DOWN:
+                break;
+            case FPDEC_ROUND_FLOOR:
+                increment = FPDEC_SIGN(z) < 0;
+                break;
+            case FPDEC_ROUND_HALF_DOWN:
+                increment = half_cmp > 0;
+                break;
+            case FPDEC_ROUND_HALF_EVEN:
+                increment = half_cmp > 0 ||
+                            (half_cmp == 0 && quot->digits[0] % 2 != 0);
+                break;
+            case FPDEC_ROUND_HALF_UP:
+                increment = half_cmp >= 0;
+                break;
+            case FPDEC_ROUND_UP:
+                increment = true;
+                break;
+            default:
+                break;
+        }
+    }
+
+    if (increment && digits_iadd_digit(quot, 1)) {
+        fpdec_n_digits_t old_n = quot->n_signif;
+        fpdec_digit_array_t *new_quot = digits_alloc(old_n + 1);
+        if (new_quot == NULL) {
+            rc = ENOMEM;
+            goto CLEAN_UP;
+        }
+        for (fpdec_n_digits_t i = 0; i < old_n; ++i)
+            new_quot->digits[i] = quot->digits[i];
+        new_quot->digits[old_n] = 1;
+        new_quot->n_signif = old_n + 1;
+        fpdec_mem_free((void *)quot);
+        quot = new_quot;
+    }
+
+    // Check whether the rounded quotient is zero.
+    if (digits_trimmed_len(quot) == 0) {
+        goto CLEAN_UP;
+    }
+
+    if (dec_shift > 0) {
+        fpdec_digit_array_t *scaled = digits_copy(quot, 0, 1);
+        if (scaled == NULL) {
+            rc = ENOMEM;
+            goto CLEAN_UP;
+        }
+        fpdec_mem_free((void *)quot);
+        quot = scaled;
+        digits_imul_digit(quot, u64_10_pow_n(dec_shift));
+    }
+
+    z->digit_array = quot;
+    z->exp = z_exp;
+    z->dyn_alloc = true;
+    quot = NULL;
+
+CLEAN_UP:
+    if (num != NULL)
+        fpdec_mem_free((void *)num);
+    if (den != NULL)
+        fpdec_mem_free((void *)den);
+    if (quot != NULL)
+        fpdec_mem_free((void *)quot);
+    if (rem != NULL)
+        fpdec_mem_free((void *)rem);
+    if (twice_rem != NULL)
+        fpdec_mem_free((void *)twice_rem);
+    return rc;
 }
 
 error_t
@@ -2231,8 +2403,8 @@ fpdec_div_abs_shint_by_shint(fpdec_t *z, const fpdec_t *x, const fpdec_t *y,
                 FPDEC_DEC_PREC(y);
     if (shift > 0) {
         u128_imul_10_pow_n(&divident, shift);
-        if (UINT128_CHECK_MAX(&divident))
-            // divident possibly overflowed
+        if (!U128_FITS_SHINT(divident))
+            // divident either overflowed or does not fit into a shint
             return fpdec_div_shints_as_dyn(z, x, y, prec_limit, rounding);
     }
     else if (shift < 0)

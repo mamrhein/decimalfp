@@ -30,7 +30,7 @@ $Revision$
 
 // Digit array allocator
 
-static inline fpdec_digit_array_t *
+fpdec_digit_array_t *
 digits_alloc(size_t n_digits) {
     fpdec_digit_array_t *digit_array = (fpdec_digit_array_t *)\
         fpdec_mem_alloc(n_digits + 1, sizeof(fpdec_digit_t));
@@ -477,9 +477,9 @@ digits_divmod(const fpdec_digit_array_t *x, const fpdec_n_digits_t x_n_shift,
         u128_iadd_u64(&t2, xd->digits[j + n_2]);
         while (qhat >= RADIX || u128_cmp(t1, t2) == 1) {
             --qhat;
-            rhat += yd->digits[n_1];
-            if (rhat >= RADIX)
+            if (rhat >= RADIX - yd->digits[n_1])
                 break;
+            rhat += yd->digits[n_1];
             u128_isub_u64(&t1, yd->digits[n_2]);
             u64_mul_u64(&t2, rhat, RADIX);
             u128_iadd_u64(&t2, xd->digits[j + n_2]);
@@ -504,11 +504,11 @@ digits_divmod(const fpdec_digit_array_t *x, const fpdec_n_digits_t x_n_shift,
             q->digits[j] = qhat - 1;
             carry = 0;
             for (fpdec_n_digits_t i = 0; i <= n; ++i) {
-                xd->digits[j + i] += yd->digits[i] + carry;
-                carry = (xd->digits[j + i] < yd->digits[i] ||
-                    xd->digits[j + i] >= RADIX);
-                if (carry)
-                    xd->digits[j + i] -= RADIX;
+                U128_FROM_LO_HI(&t1, xd->digits[j + i], 0);
+                u128_iadd_u64(&t1, yd->digits[i]);
+                u128_iadd_u64(&t1, carry);
+                xd->digits[j + i] = u128_idiv_radix(&t1);
+                carry = U128_LO(t1);
             }
         }
     } // D7: loop j

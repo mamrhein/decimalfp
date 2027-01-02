@@ -122,11 +122,14 @@ u64_mul_u64(uint128_t *z, const uint64_t x, const uint64_t y) {
 
 static inline void
 u128_imul_u64(uint128_t *x, const uint64_t y) {
-    if (U128_HI((uint128_t)U128P_HI(x) * y) != 0) {
+    uint128_t lo_prod = (uint128_t)U128_LO(*x) * y;
+    uint128_t hi_prod = (uint128_t)U128_HI(*x) * y + U128_HI(lo_prod);
+
+    if (U128_HI(hi_prod) != 0) {
         SIGNAL_OVERFLOW(x);
         return;
     }
-    *x *= y;
+    *x = (hi_prod << 64U) | (uint64_t)lo_prod;
 }
 
 static inline void

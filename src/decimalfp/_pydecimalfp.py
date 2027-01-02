@@ -535,6 +535,82 @@ class Decimal(Rational):
         mult = _floordiv_rounded(self._value * den, 10**self._precision * num, rounding)
         return Decimal(mult) * quant
 
+    def div(
+        self,
+        other: SupportsAsIntegerRatio,
+        precision: Integer,
+        rounding: Optional[ROUNDING] = None,
+    ) -> Decimal:
+        """Return `self` divided by `other`, rounded to `precision`.
+
+        Args:
+            other: divisor
+            precision: number of fractional digits of the result
+            rounding: rounding mode (default: None)
+
+        Returns:
+            :class:`Decimal` instance equal to `self / other`, adjusted to
+                the given `precision`
+
+        If no `rounding` mode is given, the current default rounding mode is
+        used.
+
+        Unlike `/`, this method always returns a :class:`Decimal`. When the
+        exact quotient needs more fractional digits than `precision`, the
+        result is rounded.
+
+        Raises:
+            TypeError: `precision` is not of type `numbers.Integral`.
+            TypeError: `other` is not a number or does not support
+                `as_integer_ratio`.
+            ValueError: `precision` is not >= 0.
+            ValueError: `precision` exceeds `MAX_DEC_PRECISION`.
+            ValueError: `other` is not convertable to a `Rational`.
+            ZeroDivisionError: `other` is zero.
+
+        """
+        if not isinstance(precision, Integral):
+            raise TypeError("Precision must be of type 'numbers.Integral'.")
+        prec = int(precision)
+        if prec < 0:
+            raise ValueError("Precision must be >= 0.")
+        if prec > MAX_DEC_PRECISION:
+            raise ValueError("Precision limit exceeded.")
+        if rounding is not None and not isinstance(rounding, ROUNDING):
+            raise TypeError(f"Illegal rounding mode: {rounding!r}")
+
+        if isinstance(other, Decimal):
+            if other._value == 0:
+                raise ZeroDivisionError("division by zero")
+            onum, oden = other._value, 10**other._precision
+        elif isinstance(other, Rational):  # includes int
+            onum, oden = (int(other.numerator), int(other.denominator))
+        elif isinstance(other, SupportsAsIntegerRatio):
+            try:
+                onum, oden = other.as_integer_ratio()
+            except (ValueError, OverflowError):
+                raise ValueError("Unsupported operand: %s" % repr(other))
+            if not isinstance(onum, int) or not isinstance(oden, int):
+                raise TypeError(
+                    "as_integer_ratio() must return a pair of integers."
+                )
+        else:
+            raise TypeError(
+                "Can't divide by a '%s': %s."
+                % (other.__class__.__name__, other)
+            )
+
+        if onum == 0:
+            raise ZeroDivisionError("division by zero")
+
+        # self / other = (self._value * oden) / (onum * 10**self._precision)
+        num = self._value * oden
+        den = onum * 10**self._precision
+        result: Decimal = object.__new__(Decimal)
+        result._value = _floordiv_rounded(num * 10**prec, den, rounding)
+        result._precision = prec
+        return result
+
     def as_tuple(self) -> Tuple[int, int, int]:
         """Return a tuple (sign, coeff, exp) equivalent to `self`.
 

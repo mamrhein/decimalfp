@@ -1,5 +1,8 @@
 Version     Changes
 ------------------------------------------------------------------------------
+unreleased  Added `Decimal.div` to divide and round to a given precision
+            (issue #5).
+
 0.13.0      Set minimal Python version to 3.11.
             Enabled compilation of C modules using clang.
             Fixed issue #9.
